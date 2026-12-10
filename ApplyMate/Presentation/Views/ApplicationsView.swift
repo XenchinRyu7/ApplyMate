@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 enum PipelineFilter: Hashable, Identifiable {
     case all
@@ -29,6 +30,8 @@ struct ApplicationsView: View {
     @State private var selectedFilter: PipelineFilter = .all
     @State private var showingAddSheet = false
     @State private var addInitialURL = ""
+    @State private var detectedClipboardLink: ParsedJobLink?
+    @State private var dismissedClipboardURL: String?
 
     private var filters: [PipelineFilter] {
         [
@@ -79,6 +82,46 @@ struct ApplicationsView: View {
                 Section {
                     SummaryMetricsStrip(metrics: metrics)
                         .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 12, trailing: 0))
+                }
+
+                // Smart Clipboard Banner when user copied a job link from LinkedIn/Glints/Dealls/etc.
+                if let clip = detectedClipboardLink {
+                    Section {
+                        HStack(spacing: 12) {
+                            Image(systemName: "link.badge.plus")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(AppTheme.accent)
+                                .frame(width: 32, height: 32)
+                                .background(AppTheme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Job link from \(clip.platform.title)")
+                                    .font(.subheadline.weight(.semibold))
+                                Text(clip.suggestedRole ?? clip.suggestedCompany ?? clip.normalizedURL)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                            Spacer()
+                            Button("Add") {
+                                addInitialURL = clip.normalizedURL
+                                dismissedClipboardURL = clip.normalizedURL
+                                detectedClipboardLink = nil
+                                showingAddSheet = true
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.small)
+                            Button {
+                                dismissedClipboardURL = clip.normalizedURL
+                                detectedClipboardLink = nil
+                            } label: {
+                                Image(systemName: "xmark")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.vertical, 2)
+                    }
                 }
 
                 // Upcoming interviews / assessments
@@ -202,7 +245,22 @@ struct ApplicationsView: View {
                     store.add(created)
                 }
             }
+            .onAppear {
+                checkClipboardForJobLink()
+            }
         }
+    }
+
+    private func checkClipboardForJobLink() {
+        guard UIPasteboard.general.hasURLs || UIPasteboard.general.hasStrings,
+              let text = UIPasteboard.general.string,
+              JobURLParser.isLikelyJobURL(text),
+              let parsed = JobURLParser.parse(text),
+              parsed.normalizedURL != dismissedClipboardURL,
+              !store.applications.contains(where: { $0.jobURL == parsed.normalizedURL }) else {
+            return
+        }
+        detectedClipboardLink = parsed
     }
 
     private func count(for filter: PipelineFilter) -> Int {
