@@ -1,232 +1,50 @@
 import Foundation
-import Combine
 
-struct ApplyMateSnapshot: Codable {
-    var version: Int = 1
-    var preferences: ApplyMatePreferences
-    var applications: [JobApplication]
-}
+final class JSONApplicationRepository: ApplicationRepositoryProtocol {
+    private let fileURL: URL
 
-@MainActor
-final class ApplicationStore: ObservableObject {
-    @Published var applications: [JobApplication] = []
-    @Published var preferences: ApplyMatePreferences = ApplyMatePreferences()
-
-    private let storageURL: URL
-
-    init(storageURL: URL? = nil, seedIfEmpty: Bool = true) {
-        if let storageURL {
-            self.storageURL = storageURL
+    init(fileURL: URL? = nil) {
+        if let fileURL {
+            self.fileURL = fileURL
         } else {
             let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
                 ?? FileManager.default.temporaryDirectory
             let folder = appSupport.appendingPathComponent("ApplyMate", isDirectory: true)
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            self.storageURL = folder.appendingPathComponent("applications.json")
-        }
-
-        if !loadFromDisk(), seedIfEmpty {
-            self.applications = Self.makeRealisticSeedData()
-            saveToDisk()
+            self.fileURL = folder.appendingPathComponent("applications.json")
         }
     }
 
-    // MARK: - Queries
-
-    var activeApplications: [JobApplication] {
-        applications.filter { !$0.isArchived }
-    }
-
-    func applicationsNeedingAttention(reference: Date = Date()) -> [JobApplication] {
-        activeApplications
-            .filter {
-                let risk = $0.ghostingRisk(
-                    followUpThresholdDays: preferences.followUpThresholdDays,
-                    ghostedThresholdDays: preferences.ghostedThresholdDays,
-                    reference: reference
-                )
-                return risk == .followUpDue || risk == .likelyGhosted
-            }
-            .sorted { $0.lastUpdatedAt < $1.lastUpdatedAt }
-    }
-
-    func upcomingScheduled(reference: Date = Date()) -> [JobApplication] {
-        activeApplications
-            .filter { app in
-                guard let date = app.nextStepDate, !app.stage.isClosed else { return false }
-                return date >= reference
-            }
-            .sorted { ($0.nextStepDate ?? .distantFuture) < ($1.nextStepDate ?? .distantFuture) }
-    }
-
-    // MARK: - Mutations
-
-    func add(_ application: JobApplication) {
-        var item = application
-        if item.events.isEmpty {
-            item.events = [
-                ApplicationEvent(
-                    date: item.appliedAt ?? item.createdAt,
-                    kind: .created,
-                    title: item.stage == .saved ? "Saved role" : "Applied via \(item.platform.title)",
-                    detail: item.role
-                )
-            ]
+    func load() -> ApplyMateSnapshot? {
+        guard FileManager.default.fileExists(atPath: fileURL.path) else { return nil }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        guard let data = try? Data(contentsOf: fileURL),
+              let snapshot = try? decoder.decode(ApplyMateSnapshot.self, from: data) else {
+            return nil
         }
-        applications.insert(item, at: 0)
-        saveToDisk()
+        return snapshot
     }
-
-    func update(_ application: JobApplication) {
-        guard let idx = applications.firstIndex(where: { $0.id == application.id }) else { return }
-        let old = applications[idx]
-        var updated = application
-        if old.stage != updated.stage {
-            updated.lastUpdatedAt = Date()
-            if updated.stage == .applied && updated.appliedAt == nil {
-                updated.appliedAt = Date()
-            }
-            updated.events.insert(
-                ApplicationEvent(
-                    date: Date(),
-                    kind: .stageChanged,
-                    title: "Moved to \(updated.stage.title)",
-                    detail: "From \(old.stage.title)"
-                ),
-                at: 0
-            )
-        }
-        applications[idx] = updated
-        saveToDisk()
-    }
-
-    func setStage(_ stage: ApplicationStage, for id: UUID, note: String = "") {
-        guard let idx = applications.firstIndex(where: { $0.id == id }) else { return }
-        let oldStage = applications[idx].stage
-        guard oldStage != stage else { return }
-        let now = Date()
-        applications[idx].stage = stage
-        applications[idx].lastUpdatedAt = now
-        if stage == .applied && applications[idx].appliedAt == nil {
-            applications[idx].appliedAt = now
-        }
-        applications[idx].events.insert(
-            ApplicationEvent(
-                date: now,
-                kind: .stageChanged,
-                title: "Moved to \(stage.title)",
-                detail: note.isEmpty ? "From \(oldStage.title)" : note
-            ),
-            at: 0
-        )
-        saveToDisk()
-    }
-
-    func advanceStage(for id: UUID) {
-        guard let app = applications.first(where: { $0.id == id }),
-              let next = app.stage.nextStage else { return }
-        setStage(next, for: id)
-    }
-
-    func recordFollowUp(for id: UUID, channel: String) {
-        guard let idx = applications.firstIndex(where: { $0.id == id }) else { return }
-        let now = Date()
-        applications[idx].followUpCount += 1
-        applications[idx].lastUpdatedAt = now
-        applications[idx].events.insert(
-            ApplicationEvent(
-                date: now,
-                kind: .followUpSent,
-                title: "Follow-up sent via \(channel)",
-                detail: "Check-in #\(applications[idx].followUpCount)"
-            ),
-            at: 0
-        )
-        saveToDisk()
-    }
-
-    func addNote(_ text: String, for id: UUID) {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, let idx = applications.firstIndex(where: { $0.id == id }) else { return }
-        let now = Date()
-        applications[idx].events.insert(
-            ApplicationEvent(
-                date: now,
-                kind: .noteAdded,
-                title: "Note",
-                detail: trimmed
-            ),
-            at: 0
-        )
-        saveToDisk()
-    }
-
-    func toggleArchive(for id: UUID) {
-        guard let idx = applications.firstIndex(where: { $0.id == id }) else { return }
-        applications[idx].isArchived.toggle()
-        saveToDisk()
-    }
-
-    func delete(id: UUID) {
-        applications.removeAll { $0.id == id }
-        saveToDisk()
-    }
-
-    func updatePreferences(_ update: (inout ApplyMatePreferences) -> Void) {
-        update(&preferences)
-        saveToDisk()
-    }
-
-    func replaceAll(_ items: [JobApplication]) {
-        applications = items
-        saveToDisk()
-    }
-
-    func resetToDemoData() {
-        applications = Self.makeRealisticSeedData()
-        saveToDisk()
-    }
-
-    // MARK: - Persistence
 
     @discardableResult
-    func saveToDisk() -> Bool {
-        let snapshot = ApplyMateSnapshot(preferences: preferences, applications: applications)
+    func save(_ snapshot: ApplyMateSnapshot) -> Bool {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
         do {
             let data = try encoder.encode(snapshot)
             try FileManager.default.createDirectory(
-                at: storageURL.deletingLastPathComponent(),
+                at: fileURL.deletingLastPathComponent(),
                 withIntermediateDirectories: true
             )
-            try data.write(to: storageURL, options: [.atomic])
+            try data.write(to: fileURL, options: [.atomic])
             return true
         } catch {
             return false
         }
     }
 
-    @discardableResult
-    func loadFromDisk() -> Bool {
-        guard FileManager.default.fileExists(atPath: storageURL.path) else { return false }
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        do {
-            let data = try Data(contentsOf: storageURL)
-            let snapshot = try decoder.decode(ApplyMateSnapshot.self, from: data)
-            self.preferences = snapshot.preferences
-            self.applications = snapshot.applications
-            return true
-        } catch {
-            return false
-        }
-    }
-
-    // MARK: - Realistic Seed Data
-
-    static func makeRealisticSeedData(reference: Date = Date()) -> [JobApplication] {
+    static func makeSeedApplications(reference: Date = Date()) -> [JobApplication] {
         let cal = Calendar.current
         func daysAgo(_ d: Int) -> Date { cal.date(byAdding: .day, value: -d, to: reference) ?? reference }
         func daysAhead(_ d: Int, hour: Int = 10) -> Date {
@@ -250,7 +68,7 @@ final class ApplicationStore: ObservableObject {
                 hrPhone: "+6281290001122",
                 nextStepTitle: "Technical Interview — SwiftUI & Concurrency",
                 nextStepDate: daysAhead(2, hour: 14),
-                notes: "Fokus diskusi: Swift concurrency (async/await), memory management, dan arsitektur modular.",
+                notes: "Fokus diskusi: Swift concurrency (async/await), memory management, dan Clean Architecture.",
                 createdAt: daysAgo(9),
                 appliedAt: daysAgo(9),
                 lastUpdatedAt: daysAgo(1),
@@ -355,7 +173,7 @@ final class ApplicationStore: ObservableObject {
                 employmentType: .internship,
                 workMode: .remote,
                 location: "Jakarta / Remote",
-                notes: "Perlu rapikan case study LSM & ApplyMate di CV sebelum submit.",
+                notes: "Perlu rapikan case study sebelum submit.",
                 createdAt: daysAgo(2),
                 appliedAt: nil,
                 lastUpdatedAt: daysAgo(2),
