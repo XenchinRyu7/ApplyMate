@@ -8,6 +8,7 @@ struct ApplicationDetailView: View {
     let applicationID: UUID
 
     @State private var showingEditSheet = false
+    @State private var showingFollowUpSheet = false
     @State private var newNoteText = ""
     @State private var showingDeleteConfirm = false
 
@@ -70,6 +71,11 @@ struct ApplicationDetailView: View {
                 ApplicationEditorSheet(existing: app) { updated in
                     store.update(updated)
                 }
+            }
+        }
+        .sheet(isPresented: $showingFollowUpSheet) {
+            if let app = application {
+                FollowUpComposerSheet(application: app)
             }
         }
         .confirmationDialog(
@@ -205,18 +211,25 @@ struct ApplicationDetailView: View {
                 }
             }
 
-            // Recruiter contact
-            if !app.hrName.isEmpty || !app.hrEmail.isEmpty || !app.hrPhone.isEmpty {
-                Section("Recruiter / HR") {
-                    if !app.hrName.isEmpty {
-                        LabeledContent("Contact", value: app.hrName)
-                    }
-                    if !app.hrEmail.isEmpty {
-                        LabeledContent("Email", value: app.hrEmail)
-                    }
-                    if !app.hrPhone.isEmpty {
-                        LabeledContent("WhatsApp", value: app.hrPhone)
-                    }
+            // Recruiter contact & Follow-Up action
+            Section("Recruiter & Follow-Up") {
+                if !app.hrName.isEmpty {
+                    LabeledContent("Contact", value: app.hrName)
+                }
+                if !app.hrEmail.isEmpty {
+                    LabeledContent("Email", value: app.hrEmail)
+                }
+                if !app.hrPhone.isEmpty {
+                    LabeledContent("WhatsApp", value: app.hrPhone)
+                }
+                Button {
+                    showingFollowUpSheet = true
+                } label: {
+                    Label(
+                        app.followUpCount == 0 ? "Compose Follow-Up (WhatsApp / Mail)" : "Send Follow-Up #\(app.followUpCount + 1)",
+                        systemImage: "paperplane.fill"
+                    )
+                    .font(.subheadline.weight(.medium))
                 }
             }
 
