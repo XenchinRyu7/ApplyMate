@@ -2,6 +2,14 @@
 
 Native iOS job & internship application tracker built with **SwiftUI** and **Clean Architecture**, featuring an **Anti-Ghosting Radar** and multi-platform connectors for Indonesian & global job portals.
 
+## Screenshots (iPhone 17 — iOS 26.4)
+
+<p align="center">
+  <img src="docs/screenshots/pipeline.png" alt="ApplyMate Pipeline" width="280" />
+  &nbsp;&nbsp;&nbsp;
+  <img src="docs/screenshots/followup-radar.png" alt="ApplyMate Anti-Ghosting Radar" width="280" />
+</p>
+
 ## Features
 - **Apple-HIG Pipeline UI**: Track applications across `Saved → Applied → Assessment → Interview → Offer` with swipe actions, live search, status filters, interactive stage stepper, and activity timelines.
 - **Anti-Ghosting Radar**: Automatically surfaces applications awaiting a reply past your configurable follow-up window (default 7 days) or likely ghosted threshold (14 days).
@@ -31,7 +39,7 @@ ApplyMate/
 
 ## Versioning & Git Workflow
 - Branching: `main` (tagged releases), `develop` (integration), `feat/*` (per phase)
-- Releases: `v0.1.0` (Core & Tests) → `v0.2.0` (Pipeline UI & Clean Architecture) → `v0.3.0` (Multi-App Connectors) → `v0.4.0` (Swift Charts Insights & Settings)
+- Releases: `v0.1.0` (Core & Tests) → `v0.2.0` (Pipeline UI & Clean Architecture) → `v0.3.0` (Multi-App Connectors) → `v0.4.0` (Swift Charts Insights & Settings) → `v0.4.1` (README Showcase)
 - Engineering rules & phased plans: [plan/RULES.md](plan/RULES.md) & [plan/plan.md](plan/plan.md)
 
 ## Requirements
