@@ -25,6 +25,7 @@ struct ApplicationEditorSheet: View {
     @State private var hrPhone: String = ""
     @State private var notes: String = ""
     @State private var urlHintMessage: String?
+    @State private var isFetchingMetadata: Bool = false
 
     private var canSave: Bool {
         !company.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
@@ -55,6 +56,23 @@ struct ApplicationEditorSheet: View {
                         }
                         .buttonStyle(.borderless)
                         .accessibilityLabel("Paste URL")
+
+                        if JobURLParser.parse(jobURL) != nil {
+                            Button {
+                                Task { await fetchLiveMetadata() }
+                            } label: {
+                                if isFetchingMetadata {
+                                    ProgressView()
+                                        .controlSize(.small)
+                                } else {
+                                    Text("Fetch")
+                                        .font(.caption.weight(.semibold))
+                                }
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .disabled(isFetchingMetadata)
+                        }
                     }
 
                     if let hint = urlHintMessage {
@@ -179,6 +197,24 @@ struct ApplicationEditorSheet: View {
             filled.append(suggestedRole)
         }
         urlHintMessage = "Detected: \(filled.joined(separator: " • "))"
+    }
+
+    private func fetchLiveMetadata() async {
+        guard let parsed = JobURLParser.parse(jobURL),
+              let url = URL(string: parsed.normalizedURL) else { return }
+        isFetchingMetadata = true
+        defer { isFetchingMetadata = false }
+        if let meta = await JobMetadataFetcher.fetch(url: url) {
+            if let fetchedRole = meta.suggestedRole, !fetchedRole.isEmpty {
+                role = fetchedRole
+            }
+            if let fetchedCompany = meta.suggestedCompany, !fetchedCompany.isEmpty {
+                company = fetchedCompany
+            }
+            urlHintMessage = "Fetched from \(parsed.platform.title)"
+        } else {
+            urlHintMessage = "Could not fetch page title — filled from URL"
+        }
     }
 
     private func saveAndDismiss() {
