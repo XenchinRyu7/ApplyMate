@@ -208,6 +208,13 @@ struct ApplicationDetailView: View {
                         Spacer()
                     }
                     .padding(.vertical, 2)
+
+                    if let icsURL = DataPortability.writeTempICSFile(for: app) {
+                        ShareLink(item: icsURL) {
+                            Label("Export to Apple Calendar (.ics)", systemImage: "calendar.badge.plus")
+                                .font(.subheadline.weight(.medium))
+                        }
+                    }
                 }
             }
 
