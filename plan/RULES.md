@@ -29,7 +29,12 @@ Aturan wajib untuk pengembangan **ApplyMate** (native iOS SwiftUI app) agar repo
 - Setiap commit logic/parser/store **wajib lulus** unit test (`XCTest` / `xcodebuild test` atau `swift test`).
 - Perubahan UI wajib diverifikasi visual di **iPhone 17 (`iOS 26.4`) Simulator** lewat screenshot sebelum merge phase.
 
-## 4. UI Craftsmanship Standard (Zero AI-Slop Policy)
+## 4. Clean Architecture & UI Craftsmanship Standard (Zero AI-Slop Policy)
+- **Clean Architecture Wajib (`Domain` / `Data` / `Presentation` / `App`)**:
+  - `ApplyMate/Domain/` (`Entities/`, `Repositories/`, `UseCases/`): Murni Foundation, **tanpa** import SwiftUI/UIKit/persistence detail.
+  - `ApplyMate/Data/` (`Repositories/`, `Connectors/`): Implementasi protocol Domain (`JSONApplicationRepository`, network fetcher, exporters).
+  - `ApplyMate/Presentation/` (`Theme/`, `ViewModels/`, `Views/`): ViewModel menerima dependency via protocol DI; View hanya render state.
+  - `ApplyMate/App/`: Composition Root (`AppContainer`, `ApplyMateApp`).
 - Ikuti **Apple Human Interface Guidelines (HIG)** secara ketat (gaya tenang ala Things 3 / Linear / Apple Reminders).
 - **Dilarang:** gradient neon ungu/biru generik sebagai background kartu, dekorasi emoji berlebihan, badge warna-warni berdesakan, atau layout generik ala template web.
 - **Wajib:**
