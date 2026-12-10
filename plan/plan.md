@@ -11,8 +11,8 @@
 | Phase | Fokus | Target Version | Status | Detail |
 |---|---|---|---|---|
 | **Phase 0** | Repo init, rules, branching (`main`/`develop`), roadmap | — | ✅ Done | [plan.md](plan.md) |
-| **Phase 1** | Xcode project scaffold, domain models, Smart URL/Platform Parser, persistence & unit tests | `v0.1.0` | 🔄 Next | [phase-1.md](phase-1.md) |
-| **Phase 2** | Apple-HIG Pipeline UI, Anti-Ghosting Radar, Add/Edit Sheet, Detail Timeline | `v0.2.0` | ⏳ Pending | [phase-2.md](phase-2.md) |
+| **Phase 1** | Xcode project scaffold, domain models, Smart URL/Platform Parser, persistence & unit tests | `v0.1.0` | ✅ Done | [phase-1.md](phase-1.md) |
+| **Phase 2** | Apple-HIG Pipeline UI, Anti-Ghosting Radar, Add/Edit Sheet, Detail Timeline | `v0.2.0` | 🔄 In Progress | [phase-2.md](phase-2.md) |
 | **Phase 3** | Multi-App Connectors (URL metadata fetch, WhatsApp/Mail follow-up, Calendar/EventKit, CSV/JSON import/export) | `v0.3.0` | ⏳ Pending | [phase-3.md](phase-3.md) |
 | **Phase 4** | Swift Charts Insights, Visual QA di iPhone 17 Simulator, Dark/Light audit & Release Polish | `v0.4.0` | ⏳ Pending | [phase-4.md](phase-4.md) |
 
